@@ -219,7 +219,7 @@ class BaseEvaluator:
                 base_pred["question_id"] = original_qid
                 base_pred["correct"] = average_accuracy
                 base_pred["answer"] = {
-                    f"inference_{idx}": r["answer"] for idx, r in enumerate(results)
+                    f"inference_{r['inference_index']}": r["answer"] for r in results
                 }
                 base_pred["inference_scores"] = inference_scores
                 base_pred["num_inferences"] = len(results)
@@ -501,14 +501,13 @@ class BaseEvaluator:
 
         # Step 2: Create annotation mapping for expanded predictions
         expanded_annotations = {}
-        for pred in expanded_predictions:
-            # Extract original question ID from expanded question ID
+        mapping_by_id = {}
+        for i, pred in enumerate(expanded_predictions):
             qid = pred["question_id"]
-            if "_inference_" in qid:
-                original_qid = qid.split("_inference_")[0]
-            else:
-                original_qid = qid
-            expanded_annotations[qid] = annotations[original_qid]
+            mapping_by_id[qid] = question_mapping[i]
+            expanded_annotations[qid] = annotations[
+                str(question_mapping[i].original_question_id)
+            ]
 
         # Step 3: Filter rejected predictions
         results: Dict[str, Any] = {}
@@ -525,6 +524,11 @@ class BaseEvaluator:
             base_results = self.eval_func(expanded_annotations, expanded_predictions)
 
         # Step 5: Aggregate results back to original questions
+        # Filtering can shift positions, so align the mapping with the scored rows.
+        question_mapping = {
+            i: mapping_by_id[pred["question_id"]]
+            for i, pred in enumerate(expanded_predictions)
+        }
         aggregated_predictions, stats = self.aggregate_multi_inference_results(
             expanded_predictions, question_mapping
         )
